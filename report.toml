@@ -17,7 +17,7 @@ search_dirs = ["lakes"]
 
 [settings]
 season_start_month = 6          # June
-season_end_month = 11           # November
+season_end_month = 12           # December
 years = []                      # e.g. [2024, 2025, 2026]; empty = all years
 min_pixels = 10                 # minimum filtered pixels for a valid pass
 pixel_thresholds = [10, 25, 50, 100]   # options in the "minimum pixels" dropdown
