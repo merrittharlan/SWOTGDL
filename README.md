@@ -6,16 +6,17 @@ Project is under development - for internal use only.
 ## Description
 Glacial-dammed lakes (GDLs) in Alaska are important features of the cryosphere, posing significant risks due to potential outburst floods that can cause downstream damage and influence hydrology and ecosystems. This study explores how new data from the Surface Water Ocean Topography (SWOT) satellite, launched in 2022, can be used to monitor and track changes in water elevation of glacial-dammed lakes in Alaska. The SWOT satellite provides high-resolution, global measurements of water surface elevation for large waterbodies, offering a unique capability for monitoring these remote, inaccessible regions. The study, of which this codebase is a small part, demonstrates the potential use of SWOT pixel cloud data to detect changes in elevations in GDLs.
 
-This repository runs a scheduled GitLab pipeline that downloads SWOT pixel cloud (PIXC) data over the monitored lakes, assigns pixels to each lake, and maintains a water surface elevation (WSE) time series per lake and overpass.
+This repository runs a scheduled GitHub Actions workflow that downloads SWOT pixel cloud (PIXC) data over the monitored lakes, assigns pixels to each lake, and maintains a water surface elevation (WSE) time series per lake and overpass.
 
 ```
 config.yaml              all settings (collection, season, QC thresholds, assignment parameters)
 src/export_pixc.py       search + download new granules, save the pixels for each lake
 src/aggregate_wse.py     per-overpass WSE statistics from the saved pixels
-src/gdl_swot_report.py   HTML report of the time series, published with GitLab Pages
+src/gdl_swot_report.py   HTML report of the time series, published with GitHub Pages
 src/common.py            shared helpers
 report.toml              report settings, and optional per-lake notes, releases and CAP estimates
 lakes/SWOT_monitoring_lakes.geojson   lake polygons and properties (add this)
+.github/workflows/update-swot-data.yml   scheduled data update + report
 ```
 
 Run everything from the repo root, so the scripts find `config.yaml`.
@@ -28,7 +29,7 @@ Monitoring Glacial Dammed Lakes with the SWOT Satellite (Paper -- in progress)
 [Water Information from Space (WISP)](https://apps.usgs.gov/wisp) (Web Application)
 
 ## Installation
-The scheduled pipeline installs its own dependencies. To run the scripts locally:
+The scheduled workflow installs its own dependencies. To run the scripts locally:
 
 1. <strong>Clone or download the repository</strong>:
     ```bash
@@ -58,7 +59,7 @@ data/
   processed_granules.csv               one row per (lake, granule): ok / no_pixels / error
   pixc/<lake>/<granule>.parquet        pixels for one lake from one granule (written once, never changed)
   aggregated/wse_timeseries.parquet    one row per lake and overpass
-public/index.html                      the report (built in CI and published to Pages, not committed)
+public/index.html                      the report (built by the workflow and published to Pages, not committed)
 ```
 
 Each run only downloads granules that aren't in `processed_granules.csv`. That includes
@@ -67,45 +68,63 @@ reprocess something, delete its rows from the manifest, or delete `data/` to sta
 Because the pixel files never change once written, git history doesn't grow by a full
 copy of the dataset on every run.
 
-## GitLab setup
+## GitHub setup
 
 1. **Add the lakes file** at `lakes/SWOT_monitoring_lakes.geojson`. Each feature needs
    `name`, `sw_lon/sw_lat/ne_lon/ne_lat`, `elev_min`, `elev_max` (NAVD88),
    `NAVD88-EGM2008_m` and `passes` (an empty list means any pass).
-2. **CI/CD variables** (Settings > CI/CD > Variables, *Masked*):
-   - `EARTHDATA_USERNAME`, `EARTHDATA_PASSWORD`
-   - `DATA_PUSH_TOKEN`: a project access token (Settings > Access tokens) with the
-     `write_repository` scope and the Developer role or higher. If the branch is protected,
-     allow that role to push to it.
-3. **Schedule** (Build > Pipeline schedules), e.g. daily `0 14 * * *`. Outside the
+2. **Secrets** (*Settings → Secrets and variables → Actions → New repository secret*):
+   `EARTHDATA_USERNAME`, `EARTHDATA_PASSWORD`. No push token is needed; the workflow
+   commits data with the built-in `GITHUB_TOKEN`.
+3. **Workflow permissions** (*Settings → Actions → General → Workflow permissions*): leave
+   at the default; the workflow asks for the permissions it needs. If `main` has branch
+   protection or a ruleset that blocks direct pushes, add *GitHub Actions* to its bypass list.
+4. **Schedule:** `.github/workflows/update-swot-data.yml` runs daily at 14:17 UTC (edit the
+   `cron` line to change it). Scheduled runs only happen on the default branch. Outside the
    June–November season the job finds nothing new and finishes in a minute or two.
-4. **First run:** the pipeline starts with an empty `data/` folder and downloads the full
+5. **First run:** the workflow starts with an empty `data/` folder and downloads the full
    record since `start_date` in `config.yaml`. Each run stops starting new downloads after
    `TIME_LIMIT_MIN` (90) and commits what it has, so this first download finishes over
-   several runs. You can also press *Run pipeline* a few times to speed it up. If your
-   runners allow a longer job timeout, raise `timeout` and `TIME_LIMIT_MIN`.
+   several runs. You can also start it by hand (*Actions → Update SWOT data and report →
+   Run workflow*) a few times to speed it up. GitHub-hosted jobs can run up to 6 hours, so
+   you can raise `timeout-minutes` and `TIME_LIMIT_MIN` if you like.
 
 Before turning on the schedule, it's worth a small local test (below) on one lake, to check
 your Earthdata login and the lakes GeoJSON fields.
 
-## GitLab Pages report
+Notes:
+- **Repository visibility and cost.** Actions minutes are free for public repositories.
+  For private repositories, GitHub Free includes 2,000 minutes a month, which daily 90-minute
+  runs during the season would use up.
+- **Winter.** GitHub turns off schedules in public repositories after 60 days with no
+  repository activity. The workflow's last step re-enables itself to prevent this. If the
+  schedule is ever turned off anyway, *Actions → Update SWOT data and report → Enable
+  workflow* turns it back on.
+- **File sizes.** GitHub rejects files over 100 MB and warns over 50 MB, so per-granule
+  pixel files stay well within limits; keep an eye on `wse_timeseries.parquet` as it grows.
 
-After each data update, the CI job builds `public/index.html` with `src/gdl_swot_report.py`
-and the `pages` job publishes it. The report shows every lake in the data: a forecaster
-overview table, each lake's WSE time series and seasonal comparison, an overpass table
-with predicted next passes, and a 3-D pixel cloud for the current season. It plots the
-`polygon_qc` WSE; add `--wse-set refined_qc` to the report command in `.gitlab-ci.yml` to
-plot the refined assignment instead.
+## GitHub Pages report
+
+After each data update, the workflow builds `public/index.html` with `src/gdl_swot_report.py`
+and the `deploy` job publishes it. The report shows glacier-dammed lakes assessed as likely
+or potentially successful: an overview map and table, each lake's WSE time series, seasonal
+comparison, by-pass comparison and overpass table with predicted next passes, and a 3-D
+pixel cloud for the current season. It plots the `polygon_qc` WSE; add
+`--wse-set refined_qc` to the report command in the workflow to plot the refined
+(segmentation-based) assignment instead.
 
 Setup:
-1. Check that Pages is enabled: *Settings → General → Visibility, project features,
-   permissions → Pages*. Because the project is for internal use, set Pages access to
-   **Only Project Members** there.
-2. After the first successful pipeline, *Deploy → Pages* shows the site URL.
-3. To add display names, notes, documented releases or CAP estimates for a lake, add a
-   `[[lakes]]` block to `report.toml` (there's an example in the file).
+1. *Settings → Pages → Build and deployment → Source*: choose **GitHub Actions**.
+2. After the first successful run, *Settings → Pages* shows the site URL
+   (`https://<owner>.github.io/<repo>/`).
+3. To add display names, notes, documented releases, crest dates or CAP estimates for a lake,
+   add a `[[lakes]]` block to `report.toml` (there's an example in the file).
 
-The page updates every time the scheduled pipeline runs.
+GitHub Pages sites are public on GitHub Free, Pro and Team plans, even when the repository
+is private. Restricting who can see the site requires an organization on GitHub Enterprise
+Cloud (*Settings → Pages → Visibility → Private*).
+
+The page updates every time the scheduled workflow runs.
 
 ## Running locally
 

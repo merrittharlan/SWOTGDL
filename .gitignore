@@ -4,3 +4,4 @@ __pycache__/
 *.nc
 env/
 public/
+data/

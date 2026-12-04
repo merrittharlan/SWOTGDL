@@ -1,5 +1,5 @@
-# Settings for src/gdl_swot_report.py (the GitLab Pages report).
-# The CI job passes --all-lakes; the script then keeps only glacier-dammed lakes
+# Settings for src/gdl_swot_report.py (the GitHub Pages report).
+# The workflow passes --all-lakes; the script then keeps only glacier-dammed lakes
 # assessed as likely/potentially successful in the SWOT quality assessment.
 # [[lakes]] blocks add display names, notes, release/crest dates and CAP estimates.
 

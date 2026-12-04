@@ -1,0 +1,118 @@
+# Scheduled update of the SWOT lake data and the GitHub Pages report.
+# Runs daily and from Actions > "Update SWOT data and report" > Run workflow:
+#   update   downloads new data, commits it back to the branch, builds public/index.html
+#   deploy   publishes public/ to GitHub Pages (Settings > Pages shows the URL)
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   EARTHDATA_USERNAME, EARTHDATA_PASSWORD   NASA Earthdata login
+# No push token is needed: the built-in GITHUB_TOKEN commits the data.
+
+name: Update SWOT data and report
+
+on:
+  schedule:
+    - cron: "17 14 * * *"       # daily 14:17 UTC (~06:17 Alaska); off the hour, when GitHub queues fewer jobs
+  workflow_dispatch:
+
+concurrency:
+  group: swot-data              # never run two updates at the same time
+  cancel-in-progress: false
+
+env:
+  TIME_LIMIT_MIN: "90"          # stop starting new downloads after this; the rest waits for the next run
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120        # GitHub-hosted jobs may run up to 360
+    permissions:
+      contents: write           # commit new data
+      actions: write            # keep the schedule enabled (last step)
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -q -r requirements.txt
+          # Only RiverObs' SWOTWater/aggregate.py is used, so clone it instead of installing the package
+          if git clone -q --depth 1 https://github.com/SWOTAlgorithms/RiverObs.git /tmp/RiverObs; then
+            echo "PYTHONPATH=/tmp/RiverObs/src${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
+          else
+            echo "::warning::RiverObs clone failed; uncertainty columns will be NaN"
+          fi
+
+      # Downloaded data is always committed: if the export or the aggregation stops with an
+      # error, the job carries on to the commit step, and the next run continues from there.
+      - name: Download new granules
+        env:
+          EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}
+          EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_PASSWORD }}
+        run: |
+          python src/export_pixc.py --time-limit-min "$TIME_LIMIT_MIN" \
+            || echo "::warning::export stopped with an error; committing the progress saved so far"
+
+      - name: Aggregate WSE
+        run: |
+          python src/aggregate_wse.py \
+            || echo "::warning::aggregation failed; committing the downloaded data anyway"
+
+      - name: Commit new data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d data ]; then git add data; fi
+          if git diff --cached --quiet; then
+            echo "No new data."
+          else
+            git commit -q -m "Data update $(date -u +%Y-%m-%d) [skip ci]"
+            git push
+          fi
+
+      # Built after the data is committed, so a report error never loses data
+      - name: Build report
+        run: |
+          python src/gdl_swot_report.py --config report.toml --all-lakes \
+            --timeseries data/aggregated/wse_timeseries.parquet --pixc-root data/pixc \
+            -o public/index.html
+
+      - name: Keep aggregated data as a run artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aggregated-data
+          path: data/aggregated/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+      # GitHub turns off schedules in public repositories after 60 days without
+      # repository activity, which would happen every winter (no new data Dec-May).
+      # Re-enabling the workflow through the API keeps the schedule on.
+      - name: Keep the schedule enabled
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update-swot-data.yml/enable" \
+            || echo "::warning::could not re-enable the workflow"
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
