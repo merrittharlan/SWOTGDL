@@ -1,7 +1,7 @@
 # SWOT Glacial Dammed Lakes Data Pipeline
 
 ## Project status
-Project is under development - for internal use only.
+Project is under development.
 
 ## Description
 Glacial-dammed lakes (GDLs) in Alaska are important features of the cryosphere, posing significant risks due to potential outburst floods that can cause downstream damage and influence hydrology and ecosystems. This study explores how new data from the Surface Water Ocean Topography (SWOT) satellite, launched in 2022, can be used to monitor and track changes in water elevation of glacial-dammed lakes in Alaska. The SWOT satellite provides high-resolution, global measurements of water surface elevation for large waterbodies, offering a unique capability for monitoring these remote, inaccessible regions. The study, of which this codebase is a small part, demonstrates the potential use of SWOT pixel cloud data to detect changes in elevations in GDLs.
@@ -15,7 +15,7 @@ src/aggregate_wse.py     per-overpass WSE statistics from the saved pixels
 src/gdl_swot_report.py   HTML report of the time series, published with GitHub Pages
 src/common.py            shared helpers
 report.toml              report settings, and optional per-lake notes, releases and CAP estimates
-lakes/SWOT_monitoring_lakes.geojson   lake polygons and properties (add this)
+lakes/SWOT_monitoring_lakes.geojson   lake polygons and properties
 .github/workflows/update-swot-data.yml   scheduled data update + report
 ```
 
@@ -25,8 +25,6 @@ Run everything from the repo root, so the scripts find `config.yaml`.
 Monitoring Glacial Dammed Lakes with the SWOT Satellite (Paper -- in progress)
 
 [Satellite Glacial Dammed Lake Elevations from Surface Water Ocean Topography Satellite from April 2023 to May 2025](https://www.sciencebase.gov/catalog/item/67d1cc1fd34ecfe34cc88723) (Data Release)
-
-[Water Information from Space (WISP)](https://apps.usgs.gov/wisp) (Web Application)
 
 ## Installation
 The scheduled workflow installs its own dependencies. To run the scripts locally:
@@ -81,7 +79,7 @@ copy of the dataset on every run.
    protection or a ruleset that blocks direct pushes, add *GitHub Actions* to its bypass list.
 4. **Schedule:** `.github/workflows/update-swot-data.yml` runs daily at 14:17 UTC (edit the
    `cron` line to change it). Scheduled runs only happen on the default branch. Outside the
-   June–November season the job finds nothing new and finishes in a minute or two.
+   June–December season the job finds nothing new and finishes in a minute or two.
 5. **First run:** the workflow starts with an empty `data/` folder and downloads the full
    record since `start_date` in `config.yaml`. Each run stops starting new downloads after
    `TIME_LIMIT_MIN` (90) and commits what it has, so this first download finishes over
@@ -120,16 +118,12 @@ Setup:
 3. To add display names, notes, documented releases, crest dates or CAP estimates for a lake,
    add a `[[lakes]]` block to `report.toml` (there's an example in the file).
 
-GitHub Pages sites are public on GitHub Free, Pro and Team plans, even when the repository
-is private. Restricting who can see the site requires an organization on GitHub Enterprise
-Cloud (*Settings → Pages → Visibility → Private*).
-
 The page updates every time the scheduled workflow runs.
 
 ## Running locally
 
 ```bash
-python src/export_pixc.py --lakes "Suicide Basin" --max-granules 5   # small test on one lake
+python src/export_pixc.py --lakes "Snow Lake" --max-granules 5   # small test on one lake
 python src/export_pixc.py                    # everything; uses ~/.netrc or prompts for Earthdata login
 python src/aggregate_wse.py
 python src/gdl_swot_report.py --config report.toml --all-lakes \
@@ -217,24 +211,10 @@ This software is provided "AS IS."
 
 [![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)
 
-## License Information
-
-
-[License](LICENSE.md)
-This software is a product of the U.S. Geological Survey (USGS), an
-agency of the United States Department of Interior, which is part of the
-U.S. Government.
-
 #### Cost
 
 This software is freely distributed. There is no fee to download and
 (or) use this software.
-
-#### License
-
-Users do not need a license or permission from the USGS to use this
-software. Users can download and install as many copies of the software
-as they need. See Exceptions below.
 
 #### Public domain
 
@@ -247,24 +227,8 @@ worldwide through [CC0 1.0 Universal Public Domain
 Dedication](https://creativecommons.org/publicdomain/zero/1.0/).  
 [![CC0](http://i.creativecommons.org/p/zero/1.0/88x31.png)](http://creativecommons.org/publicdomain/zero/1.0/)
 
-#### Software User Rights Notice
-
-This software is a product of the U.S. Geological Survey, which is part of the U.S. Government. This software is freely distributed. There is no fee to download and (or) use this software. 
-
-As a work of the United States Government, this USGS product is in the public domain (https://www.usa.gov/government-works) within the United States. You can copy, modify, distribute, and perform the work, even for commercial purposes, all without asking permission. Additionally, USGS waives copyright and related rights in the work worldwide through CC0 1.0 Universal Public Domain Dedication (https://creativecommons.org/publicdomain/zero/1.0/ ). 
-
-This software has been approved for release by the U.S. Geological Survey (USGS). Although the software has been subjected to rigorous review, the USGS reserves the right to update the software as needed pursuant to further analysis and review. No warranty, expressed or implied, is made by the USGS or the U.S. Government as to the functionality of the software and related material nor shall the fact of release constitute any such warranty. Furthermore, the software is released on condition that neither the USGS nor the U.S. Government shall be held liable for any damages resulting from its authorized or unauthorized use. 
-
-Any use of trade, firm, or product names is for descriptive purposes only and does not imply endorsement by the U.S. Government. 
-
 #### Exceptions
 
 This project may have numerous dependencies from other open-source
 software projects. The re-use and distribution of those software
 packages may be subject to the licenses of each of those dependencies.
-
-
-## Additional Information 
-
-The Digital Object Identifier for this project is: <br>
-The IPDS Record Number is: IP-180833
